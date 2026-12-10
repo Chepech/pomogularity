@@ -25,6 +25,28 @@ jobs:
             exit 1
           fi
 
+  # Trust checks: dependency advisories, licenses, banned network crates, crate sources,
+  # and no network API in our own code. See "Security and trust" in the README.
+  trust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Dependencies (cargo-deny)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories bans licenses sources
+
+      - name: No network code
+        run: |
+          if grep -rnE 'std::net|TcpStream|TcpListener|UdpSocket|WinHttp|WinInet|InternetOpen|URLDownload|WSAStartup' src/; then
+            echo "✗ Network API found in src/"; exit 1
+          fi
+          if grep -nE 'Networking|Web_' Cargo.toml; then
+            echo "✗ windows-sys network feature found in Cargo.toml"; exit 1
+          fi
+          echo "✓ No network API in src/ or Cargo.toml"
+
   windows:
     runs-on: windows-latest
     steps:

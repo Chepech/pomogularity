@@ -1,0 +1,46 @@
+# cargo-deny: run in CI (ci.yml). Pomogularity has no network code, and these rules keep it that way.
+
+[graph]
+targets = ["x86_64-pc-windows-msvc"]
+
+[advisories]
+# Fail on any RustSec advisory (vulnerable, unmaintained or unsound crate) and on yanked versions.
+yanked = "deny"
+
+[licenses]
+# Every license in the dependency tree must be on this list.
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "Unicode-3.0",
+  "OFL-1.1",          # egui's bundled fonts
+  "Ubuntu-font-1.0",  # egui's bundled fonts
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "allow"
+# No HTTP, TLS or async networking stacks may enter the dependency tree.
+deny = [
+  { crate = "reqwest", reason = "no network access" },
+  { crate = "hyper", reason = "no network access" },
+  { crate = "ureq", reason = "no network access" },
+  { crate = "curl", reason = "no network access" },
+  { crate = "isahc", reason = "no network access" },
+  { crate = "attohttpc", reason = "no network access" },
+  { crate = "surf", reason = "no network access" },
+  { crate = "tokio", reason = "no network access" },
+  { crate = "async-std", reason = "no network access" },
+  { crate = "native-tls", reason = "no network access" },
+  { crate = "rustls", reason = "no network access" },
+  { crate = "openssl", reason = "no network access" },
+]
+
+[sources]
+# Crates only from crates.io, never from a git URL or another registry.
+unknown-registry = "deny"
+unknown-git = "deny"
