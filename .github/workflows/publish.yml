@@ -1,0 +1,98 @@
+name: Publish
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+  # release.yml dispatches this after pushing the tag: tags pushed with GITHUB_TOKEN
+  # do not trigger push workflows, but workflow_dispatch is allowed.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to publish (e.g. v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  CARGO_TERM_COLOR: always
+
+jobs:
+  draft-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+
+      - name: Check the tag matches Cargo.toml
+        run: |
+          VERSION=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "([^"]*)"/\1/')
+          if [ "v$VERSION" != "$TAG" ]; then
+            echo "✗ Tag $TAG does not match Cargo.toml version $VERSION"
+            exit 1
+          fi
+
+      - name: Compute changelog
+        id: changelog
+        run: |
+          PREVIOUS_TAG=$(git tag --sort=-version:refname | grep -v "^${TAG}$" | head -1 || true)
+          if [ -n "$PREVIOUS_TAG" ]; then
+            LOG=$(git log "${PREVIOUS_TAG}..${TAG}" --oneline --no-merges)
+          else
+            LOG=$(git log "${TAG}" --oneline --no-merges)
+          fi
+          echo "CHANGELOG<<EOF" >> "$GITHUB_OUTPUT"
+          echo "$LOG" >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+
+      - name: Create draft release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ env.TAG }}
+          draft: true
+          name: "Pomogularity ${{ env.TAG }}"
+          body: |
+            <!-- Edit this section before publishing: it is pre-filled from git log. -->
+
+            ${{ steps.changelog.outputs.CHANGELOG }}
+
+            **Not code-signed.** Check the SHA-256 and see [How to Install](https://github.com/Chepech/pomogularity#how-to-install) for SmartScreen.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build:
+    needs: draft-release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Use the native Windows toolchain
+        shell: bash
+        run: rm .cargo/config.toml
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test
+
+      - name: Build
+        run: cargo build --release
+
+      - name: Upload the executable and its checksum to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          NAME="pomogularity-${TAG}-windows-x64.exe"
+          cp target/release/pomogularity.exe "$NAME"
+          sha256sum "$NAME" > "$NAME.sha256"
+          gh release upload "$TAG" "$NAME" "$NAME.sha256" --clobber

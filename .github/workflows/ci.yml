@@ -10,6 +10,21 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  branch-gate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check source branch
+        run: |
+          BRANCH="${{ github.head_ref }}"
+          if [[ "$BRANCH" == release/* ]] || [[ "$BRANCH" == hotfix/* ]]; then
+            echo "✓ Branch '$BRANCH' is allowed to merge into main"
+          else
+            echo "✗ Branch '$BRANCH' is not allowed to merge into main"
+            echo "Only release/* and hotfix/* branches can merge to main."
+            exit 1
+          fi
+
   windows:
     runs-on: windows-latest
     steps:
@@ -37,8 +52,3 @@ jobs:
 
       - name: Build
         run: cargo build --release
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: pomogularity-${{ github.sha }}
-          path: target/release/pomogularity.exe

@@ -39,7 +39,7 @@ Pomogularity is **not code-signed**: signing certificates cost money, and this i
 
 If **Smart App Control** is on (Windows 11), it blocks unknown unsigned apps, a copy you build yourself included, and has no "Run anyway" button. To run Pomogularity you have to turn Smart App Control off in **Windows Security → App & browser control**. On some Windows 11 versions it cannot be turned back on without resetting Windows, so check before you turn it off.
 
-You do not trust a binary from the internet? Good instinct. The release is built by the public [Release workflow](.github/workflows/release.yml) from the tagged source, and you can build the same thing yourself.
+You do not trust a binary from the internet? Good instinct. The release is built by the public [Publish workflow](.github/workflows/publish.yml) from the tagged source, and you can build the same thing yourself.
 
 To uninstall: choose **Quit** in the tray menu, delete the executable and its startup shortcut, and delete `%APPDATA%\Pomogularity\`.
 
@@ -50,6 +50,7 @@ I heard the idea of a break reminder that takes over your screen from someone el
 The science behind regular breaks is good, and it is simple. What it lacks is a reminder you actually want to see. Pomogularity tries to make taking the break the fun option:
 
 - **A reminder you cannot unsee, that does not stop you.** A growing black hole is hard to ignore, but it never steals focus, blocks a click or eats a keystroke. You finish the sentence, then you take the break.
+- **Your meetings stay clean.** The black hole is invisible to screen sharing and recording. Share your screen in Teams, Zoom or Meet during a break and only you see it: nobody in the call sees your screen get swallowed.
 - **A warning, not an interruption.** It starts small 5 minutes before the break and grows each minute, so you can wrap up instead of being cut off.
 - **Skipping costs something.** You can turn a black hole off, but each override adds 1 to a big red counter that never resets, marks the break red on your day, and brings the break back 1 hour later.
 - **Research defaults, your schedule.** Each day starts with the recommended breaks. You can move them around for today, and tomorrow the defaults come back.
@@ -72,6 +73,7 @@ The science behind regular breaks is good, and it is simple. What it lacks is a 
 - **Grows on a schedule**: appears 5 minutes before a break, grows each minute, peaks at a quarter of the screen width (you can set 5 to 50%), stays for the whole break, then collapses
 - **Drifts slowly** around the main screen, so it never parks on the same spot
 - **Click-through**: clicks, typing and focus go to the windows below it
+- **Invisible to screen sharing**: Teams, Zoom, Meet, OBS, screenshots and Remote Desktop do not see it, so a break never disrupts a meeting or a recording
 - **Research-based day**: the recommended breaks come back every day. Move them for today without losing the defaults
 - **Office hours only**: work days, work hours and a lunch block (default Monday to Friday, 09:00 to 18:00, lunch 15:00 to 16:00). Nothing happens outside them, and lunch is always quiet
 - **Overrides that count**: turn a black hole off from the tray. Each override adds 1 to a red counter, shows the break in red on the timeline, and snoozes it 1 hour
@@ -90,7 +92,13 @@ Shown at the top of this page over a scrolling hex dump: the straight columns be
 |---|---|
 | ![Black hole over a game launcher](assets/screenshots/launcher.jpg) | ![Black hole over a music player](assets/screenshots/music.jpg) |
 
-These are phone photos of the monitor, and that is not a style choice. The overlay is excluded from screen capture, so screenshots, screen recordings, screen sharing and remote desktop sessions do not show it. The hole must not see itself when it copies the screen under it, and Windows can only hide a window from every capture at once. Only your eyes, and a camera, see it.
+These are phone photos of the monitor, and that is not a style choice: no screenshot tool can see the black hole.
+
+### Invisible in meetings
+
+The overlay is excluded from screen capture. Screenshots, screen recordings, Teams, Zoom and Meet screen sharing, OBS and Remote Desktop all see your screen **without** the black hole. A break that starts in the middle of a demo stays between you and your monitor: the people in the call see your normal screen, and you see the reminder.
+
+The effect needs this too: the hole copies the screen under itself each frame, and it must not copy itself.
 
 ### Schedule and settings
 
@@ -207,7 +215,7 @@ flowchart LR
     O -.->|excluded from capture| C
 ```
 
-- **Capture exclusion** makes it possible. The overlay uses `WDA_EXCLUDEFROMCAPTURE`, so `BitBlt` sees the windows under the hole and not the hole itself. It is also why screenshots and screen sharing do not show it.
+- **Capture exclusion** makes it possible. The overlay uses `WDA_EXCLUDEFROMCAPTURE`, so `BitBlt` sees the windows under the hole and not the hole itself. It is also what keeps it out of screen sharing and recordings.
 - **The lookup table** holds, for each output pixel, the source pixel from the lens equation `β = θ - θE²/θ`, a darkening factor and the photon ring glow. It is built once per size, and the size is rounded to 16 px, so most frames only copy and look up.
 - **The edge fades** into the real screen, so there is no visible border.
 - **Growth and collapse** use exponential easing with a minimum speed, so the hole always reaches its target and never stalls at a small size.
@@ -236,7 +244,7 @@ Pomogularity is a **nudge**, not an enforcer. It never locks the screen, never t
 
 - The black hole shows on the main screen only.
 - Needs Windows 10 version 2004 or later (capture exclusion).
-- Screenshots, screen recordings, screen sharing and remote desktop sessions do not show the black hole.
+- You cannot screenshot or record the black hole, not even on purpose (it is the flip side of [Invisible in meetings](#invisible-in-meetings)). Use a phone camera.
 - If the settings window is already open, clicking the tray icon does not bring it to the front. Use the taskbar.
 
 ## Development
@@ -264,14 +272,24 @@ cargo clippy --release --all-targets -- -D warnings
 
 ### CI and releases
 
-| Workflow | Runs on | Does |
+Windows only for now. All workflows run on `windows-latest` and build natively, so they remove `.cargo/config.toml` (the WSL cross-compile settings) before building.
+
+| Workflow | Trigger | Does |
 |---|---|---|
-| [CI](.github/workflows/ci.yml) | Every push and pull request to `main` | Format check, clippy, tests and a release build on `windows-latest`. The exe is kept as a workflow artifact |
-| [Release](.github/workflows/release.yml) | A pushed `vX.Y.Z` tag | Checks the tag matches `Cargo.toml`, tests, builds, and publishes the exe with its SHA-256 file as a GitHub release |
+| [CI](.github/workflows/ci.yml) | Push and pull request to `main` | Branch gate on pull requests, then format check, clippy (`-D warnings`), tests and a release build |
+| [Build](.github/workflows/build.yml) | Manual | Builds the exe as a workflow artifact (kept 14 days), to test without a release |
+| [Release](.github/workflows/release.yml) | Manual, with a version | Bumps the version through a PR, then tags it (see below) |
+| [Publish](.github/workflows/publish.yml) | A `vX.Y.Z` tag, or dispatched by Release | Checks the tag matches `Cargo.toml`, creates a **draft** release with a changelog, tests, builds, and uploads the exe and its `.sha256` file |
 
-To release: set `version` in `Cargo.toml`, commit, then `git tag vX.Y.Z && git push origin vX.Y.Z`.
+`main` takes pull requests from `hotfix/<slug>` and `release/<slug>` branches only. The CI branch gate rejects any other branch.
 
-The runners build natively on Windows, so the workflows remove `.cargo/config.toml` (the WSL cross-compile settings) before building.
+To release version `X.Y.Z`:
+
+1. `gh workflow run release.yml -f version=X.Y.Z`. It bumps `Cargo.toml` and opens a `hotfix/release-vX.Y.Z` pull request. Merge it.
+2. Run the same command again. Main is at `X.Y.Z` now, so it tags `vX.Y.Z` and starts Publish.
+3. Check the draft release assets, write real release notes, then `gh release edit vX.Y.Z --draft=false --notes "..."`.
+
+Release step 1 needs **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** turned on in the repository.
 
 ## Roadmap
 
