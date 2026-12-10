@@ -71,7 +71,9 @@ impl eframe::App for Settings {
 
 impl Settings {
     fn reload(&mut self) {
-        store::refresh(CONFIG, &mut self.watch_cfg, &mut self.cfg);
+        if store::refresh(CONFIG, &mut self.watch_cfg, &mut self.cfg) {
+            self.cfg.sanitize();
+        }
         if self.drag.is_none() {
             self.state_ok |= store::refresh(STATE, &mut self.watch_state, &mut self.state);
         }
@@ -86,6 +88,8 @@ impl Settings {
     fn save_state(&mut self) {
         let _ = store::save(STATE, &self.state);
         self.watch_state.mark(STATE);
+        // What we wrote is now the truth; later day rolls may write again.
+        self.state_ok = true;
     }
 
     fn save_cfg(&mut self) {
@@ -333,10 +337,9 @@ impl Settings {
             ui.end_row();
         });
         ui.label("Hour changes apply to the recommended breaks from tomorrow, or now with Reset to recommended.");
-        // Keep lunch inside the work hours when those move.
-        c.lunch_start = c.lunch_start.clamp(c.office_start, c.office_end);
-        c.lunch_end = c.lunch_end.clamp(c.lunch_start, c.office_end);
         if changed {
+            // Keep lunch inside the work hours when those move.
+            c.sanitize();
             self.save_cfg();
         }
     }

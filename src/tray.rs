@@ -126,7 +126,9 @@ pub fn run() {
 impl App {
     fn tick(&mut self) {
         let now = win::now();
-        store::refresh(CONFIG, &mut self.watch_cfg, &mut self.cfg);
+        if store::refresh(CONFIG, &mut self.watch_cfg, &mut self.cfg) {
+            self.cfg.sanitize();
+        }
         self.state_ok |= store::refresh(STATE, &mut self.watch_state, &mut self.state);
         if store::may_write(self.state_ok, STATE)
             && model::roll_day(&mut self.state, &self.cfg, &now.date)
@@ -197,6 +199,8 @@ impl App {
     fn save_state(&mut self) {
         let _ = store::save(STATE, &self.state);
         self.watch_state.mark(STATE);
+        // What we wrote is now the truth; later day rolls may write again.
+        self.state_ok = true;
     }
 
     fn override_now(&mut self) {

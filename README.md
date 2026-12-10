@@ -79,13 +79,15 @@ You can turn off a black hole with **Override this break**. When you do:
 
 Delete the folder to reset everything, counter included.
 
+If a file is damaged (for example after a crash), Pomogularity renames it to `*.json.bad` and starts with defaults. Fix the `.bad` file by hand and rename it back to keep your counter.
+
 ## Limits
 
 - The black hole shows on the main screen only.
 - Needs Windows 10 version 2004 or later (it uses capture exclusion so the black hole can see what is under it).
 - Screenshots and screen sharing do not show the black hole. That is how it can see the screen under itself.
 - If the settings window is already open, clicking the tray icon does not bring it to the front. Use the taskbar.
-- While a black hole shows, it uses about 15% of one CPU core. Between breaks it uses no CPU and about 5 MB of memory.
+- While a black hole shows, it uses about 6 to 15% of one CPU core. Between breaks it uses no CPU and about 5 MB of memory.
 
 ## Build From Source
 

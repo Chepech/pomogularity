@@ -60,6 +60,21 @@ impl Config {
     pub fn is_work_day(&self, weekday: u8) -> bool {
         self.work_days[weekday as usize % 7]
     }
+
+    /// Repair values from a hand-edited file: office hours at least 1 h long,
+    /// lunch inside them, size in range. Never panics.
+    pub fn sanitize(&mut self) {
+        let d = Config::default();
+        if self.office_end > 24 * 60 || self.office_end < self.office_start + 60 {
+            (self.office_start, self.office_end) = (d.office_start, d.office_end);
+        }
+        self.lunch_start = self.lunch_start.max(self.office_start).min(self.office_end);
+        self.lunch_end = self.lunch_end.max(self.lunch_start).min(self.office_end);
+        if !self.max_size.is_finite() {
+            self.max_size = d.max_size;
+        }
+        self.max_size = self.max_size.clamp(0.05, 0.5);
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -224,6 +239,25 @@ mod tests {
         cfg.lunch_end = 13 * 60;
         // 12:55 now overlaps lunch and is dropped.
         assert!(recommended(&cfg).iter().all(|b| b.start != 12 * 60 + 55));
+    }
+
+    #[test]
+    fn sanitize_repairs_bad_config() {
+        let mut cfg = Config {
+            office_start: 18 * 60,
+            office_end: 9 * 60,
+            lunch_start: 0,
+            lunch_end: 99_999,
+            max_size: f32::NAN,
+            ..Config::default()
+        };
+        cfg.sanitize();
+        assert_eq!((cfg.office_start, cfg.office_end), (9 * 60, 18 * 60));
+        assert_eq!((cfg.lunch_start, cfg.lunch_end), (9 * 60, 18 * 60));
+        assert_eq!(cfg.max_size, 0.25);
+        let mut ok = Config::default();
+        ok.sanitize();
+        assert_eq!(ok, Config::default());
     }
 
     #[test]

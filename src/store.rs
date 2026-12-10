@@ -16,10 +16,17 @@ pub fn path(name: &str) -> PathBuf {
 }
 
 /// Load a file. `None` when it is missing, locked or broken: callers then keep
-/// what they have in memory, so a bad read never resets the override counter.
+/// what they have in memory, so a failed read never resets the override counter.
+/// A file that reads but does not parse is renamed to `*.bad` (kept for repair
+/// by hand), so the app can start fresh instead of waiting forever.
 pub fn load<T: DeserializeOwned>(name: &str) -> Option<T> {
-    let bytes = fs::read(path(name)).ok()?;
-    serde_json::from_slice(&bytes).ok()
+    let p = path(name);
+    let bytes = fs::read(&p).ok()?;
+    let parsed = serde_json::from_slice(&bytes).ok();
+    if parsed.is_none() {
+        let _ = fs::rename(&p, p.with_extension("json.bad"));
+    }
+    parsed
 }
 
 /// Write through a temp file and rename, so a reader never sees half a file.
