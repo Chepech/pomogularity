@@ -39,9 +39,54 @@ Pomogularity is **not code-signed**: signing certificates cost money, and this i
 
 If **Smart App Control** is on (Windows 11), it blocks unknown unsigned apps, a copy you build yourself included, and has no "Run anyway" button. To run Pomogularity you have to turn Smart App Control off in **Windows Security → App & browser control**. On some Windows 11 versions it cannot be turned back on without resetting Windows, so check before you turn it off.
 
-You do not trust a binary from the internet? Good instinct. The release is built by the public [Publish workflow](.github/workflows/publish.yml) from the tagged source, and you can build the same thing yourself.
+You do not trust a binary from the internet? Good instinct. See [Security and trust](#security-and-trust): you can prove where the file came from, and check what it does.
 
 To uninstall: choose **Quit** in the tray menu, delete the executable and its startup shortcut, and delete `%APPDATA%\Pomogularity\`.
+
+## Security and trust
+
+An unsigned executable asks for trust. Pomogularity tries to earn it with things you can check yourself, not with promises.
+
+### Prove where the file came from
+
+Every release from v0.1.1 on carries a signed **build provenance attestation**. It proves the exe was built by this repository's public [Publish workflow](.github/workflows/publish.yml), on GitHub's runners, from a specific commit. With the [GitHub CLI](https://cli.github.com/):
+
+```powershell
+gh attestation verify .\pomogularity-vX.Y.Z-windows-x64.exe -R Chepech/pomogularity
+```
+
+A file that was changed after the build, or built anywhere else, fails this check. The output names the exact commit, so you can read the code it came from.
+
+### What it does, and does not do
+
+| | |
+|---|---|
+| Network | **None.** No network code, no update check, no telemetry. It never opens a connection |
+| Admin rights | Not needed, not asked for |
+| Files | Writes only `%APPDATA%\Pomogularity\config.json` and `state.json` |
+| Screen | Reads only the pixels under the black hole, to draw the lens. They stay in one memory buffer that each frame overwrites, and are never saved or sent |
+| Startup | Starts with Windows only if you add the shortcut yourself |
+| CPU | 0% between breaks. A hidden miner could not hide behind that: Task Manager shows it |
+
+Check it yourself:
+
+- **Firewall**: block `pomogularity.exe` in Windows Defender Firewall. Nothing changes, because it never uses the network.
+- **Process Monitor** (Sysinternals): filter on `pomogularity.exe`. File writes go only to `%APPDATA%\Pomogularity`, and there are no network events.
+- **Task Manager**: CPU stays at 0% outside the 5 minutes before a break and the break itself.
+
+### How CI keeps it that way
+
+Every push and pull request runs these checks, in public, with the logs on the Actions tab:
+
+- **[cargo-deny](deny.toml)** fails the build on any known vulnerability or unmaintained crate (RustSec), on a license that is not on the allow list, on any crate from outside crates.io, and on any HTTP, TLS or async networking crate (`reqwest`, `hyper`, `tokio`, `rustls` and others). A network library cannot slip in through a dependency.
+- **No network API** in our own code: CI fails if `src/` uses sockets, WinHTTP or WinINet, or if `Cargo.toml` turns on a Windows networking feature.
+- **Clippy with warnings as errors**, format check and unit tests.
+
+### Small enough to read
+
+About 1,800 lines of Rust in 8 files, with four direct dependencies: `serde`, `serde_json`, `eframe`/`egui` (the settings window) and `windows-sys` (Windows API bindings). You can read all of it in an afternoon. [Architecture](#architecture) is the map.
+
+Found a problem? Open an issue, or for a security problem, use **Security → Report a vulnerability** on this repository so it stays private until it is fixed.
 
 ## Why Pomogularity
 
@@ -276,10 +321,10 @@ Windows only for now. All workflows run on `windows-latest` and build natively, 
 
 | Workflow | Trigger | Does |
 |---|---|---|
-| [CI](.github/workflows/ci.yml) | Push and pull request to `main` | Branch gate on pull requests, then format check, clippy (`-D warnings`), tests and a release build |
+| [CI](.github/workflows/ci.yml) | Push and pull request to `main` | Branch gate on pull requests; trust checks (cargo-deny, no network API); format check, clippy (`-D warnings`), tests and a release build |
 | [Build](.github/workflows/build.yml) | Manual | Builds the exe as a workflow artifact (kept 14 days), to test without a release |
 | [Release](.github/workflows/release.yml) | Manual, with a version | Bumps the version through a PR, then tags it (see below) |
-| [Publish](.github/workflows/publish.yml) | A `vX.Y.Z` tag, or dispatched by Release | Checks the tag matches `Cargo.toml`, creates a **draft** release with a changelog, tests, builds, and uploads the exe and its `.sha256` file |
+| [Publish](.github/workflows/publish.yml) | A `vX.Y.Z` tag, or dispatched by Release | Checks the tag matches `Cargo.toml`, creates a **draft** release with a changelog, tests, builds, attests build provenance, and uploads the exe and its `.sha256` file |
 
 `main` takes pull requests from `hotfix/<slug>` and `release/<slug>` branches only. The CI branch gate rejects any other branch.
 
