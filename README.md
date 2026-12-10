@@ -16,6 +16,8 @@ The black hole does not block anything. Clicks and typing go through it to the w
 
 Only one copy runs at a time. Running it again does nothing.
 
+To see the effect right away, start it with `pomogularity.exe --preview`. This is the same as the Preview menu item.
+
 ## The Tray Icon
 
 - **Hover**: shows the next break.
@@ -41,6 +43,8 @@ Only one copy runs at a time. Running it again does nothing.
 
 Changes save at once. The tray app picks them up within 5 seconds.
 
+A break moved into lunch does not show a black hole: lunch always stays quiet.
+
 ## Defaults
 
 The schedule resets to the recommended breaks every day.
@@ -64,7 +68,7 @@ You can turn off a black hole with **Override this break**. When you do:
 1. The black hole collapses.
 2. The red counter goes up by 1.
 3. The break shows in red on today's timeline.
-4. The break comes back 1 hour later, with the same length. If that time falls in lunch, it moves to the end of lunch. If it does not fit before the end of the work day, it is dropped.
+4. The break comes back 1 hour later, with the same length. If that time falls in lunch, it moves to 5 minutes after lunch, so its warning starts when lunch ends. It is dropped if it does not fit before the end of the work day, or if it lands on a break that is already planned (that break counts as the snooze).
 
 ## Where Your Data Is
 
@@ -80,6 +84,7 @@ Delete the folder to reset everything, counter included.
 - The black hole shows on the main screen only.
 - Needs Windows 10 version 2004 or later (it uses capture exclusion so the black hole can see what is under it).
 - Screenshots and screen sharing do not show the black hole. That is how it can see the screen under itself.
+- If the settings window is already open, clicking the tray icon does not bring it to the front. Use the taskbar.
 - While a black hole shows, it uses about 15% of one CPU core. Between breaks it uses no CPU and about 5 MB of memory.
 
 ## Build From Source

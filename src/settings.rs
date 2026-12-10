@@ -69,19 +69,17 @@ impl eframe::App for Settings {
 
 impl Settings {
     fn reload(&mut self) {
-        if self.watch_cfg.changed(CONFIG) {
-            self.cfg = store::load(CONFIG);
-        }
-        if self.drag.is_none() && self.watch_state.changed(STATE) {
-            self.state = store::load(STATE);
+        store::refresh(CONFIG, &mut self.watch_cfg, &mut self.cfg);
+        if self.drag.is_none() {
+            store::refresh(STATE, &mut self.watch_state, &mut self.state);
         }
         if model::roll_day(&mut self.state, &self.cfg, &win::now().date) {
             self.save_state();
         }
     }
 
+    /// Save without reordering, so list rows stay under the cursor while editing.
     fn save_state(&mut self) {
-        self.state.breaks.sort_by_key(|b| b.start);
         let _ = store::save(STATE, &self.state);
         self.watch_state.mark(STATE);
     }
@@ -185,7 +183,8 @@ impl Settings {
                 let steps = (acc / SNAP).trunc();
                 let b = &mut self.state.breaks[i];
                 let max = self.cfg.office_end.saturating_sub(b.dur) as f32;
-                b.start = (b.start as f32 + steps * SNAP).clamp(lo, max.max(lo)) as u32;
+                let moved = ((b.start as f32 + steps * SNAP) / SNAP).round() * SNAP;
+                b.start = moved.clamp(lo, max.max(lo)) as u32;
                 self.drag = Some((i, acc - steps * SNAP));
             }
             if resp.drag_stopped() {
@@ -204,6 +203,7 @@ impl Settings {
         }
         if dropped {
             self.drag = None;
+            self.state.breaks.sort_by_key(|b| b.start);
             self.save_state();
         }
     }
@@ -222,9 +222,14 @@ impl Settings {
                     changed |= time_edit(ui, &mut b.start, lo, hi.saturating_sub(b.dur)).changed();
                 });
                 ui.add_enabled_ui(!b.overridden, |ui| {
-                    changed |= ui
+                    if ui
                         .add(egui::DragValue::new(&mut b.dur).range(1..=60))
-                        .changed();
+                        .changed()
+                    {
+                        // Keep the longer break inside office hours.
+                        b.start = b.start.min(hi.saturating_sub(b.dur)).max(lo);
+                        changed = true;
+                    }
                 });
                 if b.overridden {
                     ui.label(RichText::new("overridden").color(RED));
@@ -234,6 +239,7 @@ impl Settings {
                 ui.end_row();
             }
         });
+        let mut resort = false;
         if let Some(i) = remove {
             self.state.breaks.remove(i);
             changed = true;
@@ -247,13 +253,28 @@ impl Settings {
                     overridden: false,
                 });
                 changed = true;
+                resort = true;
             }
             if ui.button("Reset to recommended").clicked() {
-                let overridden = self.state.breaks.iter().filter(|b| b.overridden).cloned();
-                self.state.breaks = overridden.chain(model::recommended(&self.cfg)).collect();
+                // Overridden breaks stay red; their recommended slot is not added again.
+                let overridden: Vec<Break> = self
+                    .state
+                    .breaks
+                    .iter()
+                    .filter(|b| b.overridden)
+                    .cloned()
+                    .collect();
+                let fresh = model::recommended(&self.cfg)
+                    .into_iter()
+                    .filter(|r| overridden.iter().all(|o| o.start != r.start));
+                self.state.breaks = overridden.iter().cloned().chain(fresh).collect();
                 changed = true;
+                resort = true;
             }
         });
+        if resort {
+            self.state.breaks.sort_by_key(|b| b.start);
+        }
         if changed {
             self.save_state();
         }

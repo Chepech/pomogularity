@@ -23,6 +23,11 @@ const GROW_RATE: f32 = 1.2;
 const COLLAPSE_RATE: f32 = 5.0;
 /// Below this diameter in px the hole is gone.
 const MIN_D: f32 = 6.0;
+/// Slowest size change in px/s, so easing never stalls.
+const MIN_SPEED: f32 = 60.0;
+/// Drawn diameters are multiples of this, so the lens table and bitmaps are
+/// rebuilt only every 16 px of growth, not every frame.
+const QUANT: usize = 16;
 
 /// GDI memory DC with a top-down 32-bit DIB selected into it.
 struct Surface {
@@ -127,14 +132,19 @@ impl Overlay {
 
     /// Advance by `dt` seconds and draw. Returns `busy()`.
     pub fn step(&mut self, dt: f32) -> bool {
-        let rate = if self.target > self.size {
-            GROW_RATE
+        let gap = self.target - self.size;
+        let rate = if gap > 0.0 { GROW_RATE } else { COLLAPSE_RATE };
+        // Ease toward the target, but never slower than MIN_SPEED, so a small
+        // target still grows from zero and the collapse finishes.
+        let floor = MIN_SPEED * dt;
+        let ease = gap * (rate * dt).min(1.0);
+        self.size += if ease.abs() < floor {
+            gap.clamp(-floor, floor)
         } else {
-            COLLAPSE_RATE
+            ease
         };
-        self.size += (self.target - self.size) * (rate * dt).min(1.0);
         self.time += dt;
-        if self.size < MIN_D {
+        if self.size < MIN_D && self.target < MIN_D {
             self.size = 0.0;
             self.hide();
             return self.busy();
@@ -153,7 +163,7 @@ impl Overlay {
     }
 
     fn draw(&mut self) {
-        let d = (self.size as usize & !1).max(MIN_D as usize);
+        let d = ((self.size as usize + QUANT / 2) / QUANT * QUANT).max(QUANT);
         // SAFETY: screen DC is released below; all other handles are owned.
         unsafe {
             let (sw, sh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));

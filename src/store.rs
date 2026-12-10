@@ -15,12 +15,11 @@ pub fn path(name: &str) -> PathBuf {
     base.join("Pomogularity").join(name)
 }
 
-/// Load a file, or the default when it is missing or broken.
-pub fn load<T: DeserializeOwned + Default>(name: &str) -> T {
-    fs::read(path(name))
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
+/// Load a file. `None` when it is missing, locked or broken: callers then keep
+/// what they have in memory, so a bad read never resets the override counter.
+pub fn load<T: DeserializeOwned>(name: &str) -> Option<T> {
+    let bytes = fs::read(path(name)).ok()?;
+    serde_json::from_slice(&bytes).ok()
 }
 
 /// Write through a temp file and rename, so a reader never sees half a file.
@@ -29,7 +28,8 @@ pub fn save<T: Serialize>(name: &str, value: &T) -> std::io::Result<()> {
     if let Some(dir) = p.parent() {
         fs::create_dir_all(dir)?;
     }
-    let tmp = p.with_extension("tmp");
+    // One temp file per process, so the tray and settings never share one.
+    let tmp = p.with_extension(format!("{}.tmp", std::process::id()));
     fs::write(&tmp, serde_json::to_vec_pretty(value)?)?;
     fs::rename(tmp, p)
 }
@@ -54,5 +54,16 @@ impl Watch {
     /// Record our own write so it does not count as an outside change.
     pub fn mark(&mut self, name: &str) {
         self.0 = modified(name);
+    }
+}
+
+/// Reload `value` from `name` when another process changed the file. A failed
+/// read keeps `value` and resets the watch, so the next call tries again.
+pub fn refresh<T: DeserializeOwned>(name: &str, watch: &mut Watch, value: &mut T) {
+    if watch.changed(name) {
+        match load(name) {
+            Some(v) => *value = v,
+            None => *watch = Watch::default(),
+        }
     }
 }

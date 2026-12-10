@@ -36,10 +36,12 @@ pub fn now() -> Now {
 /// Hold a named mutex for the life of the process. False when another
 /// process already holds it.
 pub fn single_instance(name: &str) -> bool {
+    let name = wide(name);
     // SAFETY: plain call; the handle is left open on purpose until exit.
+    // GetLastError is read straight after, before anything else can reset it.
     unsafe {
-        CreateMutexW(std::ptr::null(), 0, wide(name).as_ptr());
-        GetLastError() != ERROR_ALREADY_EXISTS
+        let handle = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
+        !handle.is_null() && GetLastError() != ERROR_ALREADY_EXISTS
     }
 }
 

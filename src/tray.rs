@@ -117,19 +117,14 @@ pub fn run() {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
-        remove_icon(hwnd);
     }
 }
 
 impl App {
     fn tick(&mut self) {
         let now = win::now();
-        if self.watch_cfg.changed(CONFIG) {
-            self.cfg = store::load(CONFIG);
-        }
-        if self.watch_state.changed(STATE) {
-            self.state = store::load(STATE);
-        }
+        store::refresh(CONFIG, &mut self.watch_cfg, &mut self.cfg);
+        store::refresh(STATE, &mut self.watch_state, &mut self.state);
         if model::roll_day(&mut self.state, &self.cfg, &now.date) {
             self.save_state();
         }
@@ -203,6 +198,8 @@ impl App {
         if self.preview.take().is_some() {
             return self.retarget();
         }
+        // Pick up settings edits from the last few seconds before writing.
+        self.tick();
         if let Some(idx) = self.phase.active_idx() {
             let now = win::now().minute as u32;
             model::override_break(&mut self.state, &self.cfg, idx, now);
@@ -236,7 +233,10 @@ impl App {
         let now = win::now().minute as u32;
         let active = self.phase.active_idx();
         let mut items = vec![("Today's breaks".to_string(), false, 0)];
-        for (i, b) in self.state.breaks.iter().enumerate() {
+        let mut order: Vec<usize> = (0..self.state.breaks.len()).collect();
+        order.sort_by_key(|&i| self.state.breaks[i].start);
+        for i in order {
+            let b = &self.state.breaks[i];
             let mark = if b.overridden {
                 "✖ overridden"
             } else if Some(i) == active {
@@ -309,6 +309,8 @@ fn show_menu(hwnd: HWND) {
             std::ptr::null(),
         );
         DestroyMenu(menu);
+        // Lets the menu close normally on the next click away (KB135788).
+        PostMessageW(hwnd, WM_NULL, 0, 0);
         cmd as usize
     };
     match cmd {
@@ -343,7 +345,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             WM_RBUTTONUP | WM_CONTEXTMENU => show_menu(hwnd),
             _ => {}
         },
-        WM_DESTROY => unsafe { PostQuitMessage(0) },
+        WM_DESTROY => {
+            remove_icon(hwnd);
+            unsafe { PostQuitMessage(0) }
+        }
         m if m == TASKBAR_CREATED.with(|t| *t) => {
             // Explorer restarted: the icon is gone, add it back.
             add_icon(hwnd);
@@ -367,7 +372,7 @@ fn add_icon(hwnd: HWND) {
     let mut nid = icon_data(hwnd);
     nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid.uCallbackMessage = WM_TRAY;
-    nid.hIcon = make_icon();
+    nid.hIcon = app_icon();
     copy_tip(&mut nid, "Pomogularity");
     // SAFETY: nid is fully initialised.
     unsafe { Shell_NotifyIconW(NIM_ADD, &nid) };
@@ -392,6 +397,17 @@ fn copy_tip(nid: &mut NOTIFYICONDATAW, tip: &str) {
     }
 }
 
+/// The tray icon, made once and kept for the life of the process.
+fn app_icon() -> HICON {
+    thread_local!(static ICON: std::cell::Cell<HICON> = const { std::cell::Cell::new(null_mut()) });
+    ICON.with(|c| {
+        if c.get().is_null() {
+            c.set(make_icon());
+        }
+        c.get()
+    })
+}
+
 fn make_icon() -> HICON {
     const S: i32 = win::ICON_SIZE as i32;
     // SAFETY: GDI bitmap creation; bitmaps are freed after the icon copies them.
@@ -404,6 +420,9 @@ fn make_icon() -> HICON {
         bi.bmiHeader.biBitCount = 32;
         let mut bits = null_mut();
         let color = CreateDIBSection(null_mut(), &bi, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        if color.is_null() {
+            return null_mut();
+        }
         let px = std::slice::from_raw_parts_mut(bits.cast::<u32>(), (S * S) as usize);
         px.copy_from_slice(&win::icon_argb());
         let mask = CreateBitmap(S, S, 1, 1, std::ptr::null());

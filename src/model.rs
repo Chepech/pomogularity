@@ -144,7 +144,8 @@ pub fn roll_day(state: &mut State, cfg: &Config, today: &str) -> bool {
 /// `now` is minutes after midnight with a fraction for seconds.
 pub fn phase_at(state: &State, cfg: &Config, weekday: u8, now: f64) -> Phase {
     let open = (cfg.office_start.saturating_sub(WARN_MIN) as f64)..(cfg.office_end as f64);
-    if !cfg.is_work_day(weekday) || !open.contains(&now) {
+    let lunch = (cfg.lunch_start as f64)..(cfg.lunch_end as f64);
+    if !cfg.is_work_day(weekday) || !open.contains(&now) || lunch.contains(&now) {
         return Phase::Off;
     }
     for (idx, b) in state.breaks.iter().enumerate() {
@@ -168,8 +169,9 @@ pub fn phase_at(state: &State, cfg: &Config, weekday: u8, now: f64) -> Phase {
 }
 
 /// Turn off break `idx`: count it, mark it red, and add a snoozed copy
-/// SNOOZE_MIN after `now`. The copy moves past lunch, and is dropped when it
-/// does not fit before the office closes.
+/// SNOOZE_MIN after `now`. A copy that would start in lunch moves so its warning
+/// starts when lunch ends. The copy is dropped when it does not fit before the
+/// office closes, or when it overlaps a planned break, which then stands in for it.
 pub fn override_break(state: &mut State, cfg: &Config, idx: usize, now: u32) {
     let Some(b) = state.breaks.get_mut(idx) else {
         return;
@@ -182,10 +184,14 @@ pub fn override_break(state: &mut State, cfg: &Config, idx: usize, now: u32) {
     state.overrides += 1;
 
     let mut start = now + SNOOZE_MIN;
-    if cfg.in_lunch(start, dur) {
-        start = cfg.lunch_end;
+    if cfg.in_lunch(start.saturating_sub(WARN_MIN), dur + WARN_MIN) {
+        start = cfg.lunch_end + WARN_MIN;
     }
-    if cfg.fits(start, dur) {
+    let overlaps = state
+        .breaks
+        .iter()
+        .any(|o| !o.overridden && o.start < start + dur && o.end() > start);
+    if cfg.fits(start, dur) && !overlaps {
         state.breaks.push(Break {
             start,
             dur,
@@ -245,6 +251,14 @@ mod tests {
             Phase::Break { idx: 0 }
         );
         assert_eq!(phase_at(&s, &cfg, wed, 10.0 * 60.0), Phase::Off);
+        // Lunch never fires, even with a break dragged into it.
+        let mut lunch = s.clone();
+        lunch.breaks.push(Break {
+            start: 15 * 60 + 30,
+            dur: 5,
+            overridden: false,
+        });
+        assert_eq!(phase_at(&lunch, &cfg, wed, 15.0 * 60.0 + 31.0), Phase::Off);
         // Outside office hours nothing fires, even with a break planned there.
         let mut late = s.clone();
         late.breaks.push(Break {
@@ -266,11 +280,8 @@ mod tests {
         override_break(&mut s, &cfg, 0, 9 * 60 + 56);
         assert_eq!(s.overrides, 1);
         assert!(s.breaks[0].overridden);
-        assert!(
-            s.breaks
-                .iter()
-                .any(|b| b.start == 10 * 60 + 56 && !b.overridden)
-        );
+        // The copy at 10:56 would overlap the 10:55 break, which stands in for it.
+        assert_eq!(s.breaks.len(), 7);
         // A second override of the same break is ignored.
         override_break(&mut s, &cfg, 0, 9 * 60 + 57);
         assert_eq!(s.overrides, 1);
@@ -286,7 +297,11 @@ mod tests {
             .position(|b| b.start == 13 * 60 + 55)
             .unwrap();
         override_break(&mut s, &cfg, idx, 14 * 60 + 10);
-        assert!(s.breaks.iter().any(|b| b.start == 16 * 60 && !b.overridden));
+        assert!(
+            s.breaks
+                .iter()
+                .any(|b| b.start == 16 * 60 + 5 && !b.overridden)
+        );
 
         let last = s
             .breaks
