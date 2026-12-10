@@ -33,6 +33,31 @@ pub struct Config {
     pub lunch_end: u32,
     /// Peak black hole diameter as a fraction of the main screen width.
     pub max_size: f32,
+    /// Look of the settings window.
+    pub theme: Theme,
+}
+
+/// Settings window themes. Unknown names in a hand-edited file fall back to Dark.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Theme {
+    #[default]
+    Dark,
+    Light,
+    DwarvenForge,
+    #[serde(other)]
+    Unknown,
+}
+
+impl Theme {
+    pub const ALL: [Theme; 3] = [Theme::Dark, Theme::Light, Theme::DwarvenForge];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Theme::Dark | Theme::Unknown => "Dark",
+            Theme::Light => "Light",
+            Theme::DwarvenForge => "Dwarven Forge",
+        }
+    }
 }
 
 impl Default for Config {
@@ -44,6 +69,7 @@ impl Default for Config {
             lunch_start: 15 * 60,
             lunch_end: 16 * 60,
             max_size: 0.25,
+            theme: Theme::Dark,
         }
     }
 }
@@ -74,6 +100,9 @@ impl Config {
             self.max_size = d.max_size;
         }
         self.max_size = self.max_size.clamp(0.05, 0.5);
+        if self.theme == Theme::Unknown {
+            self.theme = Theme::Dark;
+        }
     }
 }
 
@@ -258,6 +287,17 @@ mod tests {
         let mut ok = Config::default();
         ok.sanitize();
         assert_eq!(ok, Config::default());
+    }
+
+    #[test]
+    fn theme_loads_old_unknown_and_named_configs() {
+        let old: Config = serde_json::from_str(r#"{"max_size":0.3}"#).unwrap();
+        assert_eq!(old.theme, Theme::Dark);
+        let mut odd: Config = serde_json::from_str(r#"{"theme":"Neon"}"#).unwrap();
+        odd.sanitize();
+        assert_eq!(odd.theme, Theme::Dark);
+        let forge: Config = serde_json::from_str(r#"{"theme":"DwarvenForge"}"#).unwrap();
+        assert_eq!(forge.theme, Theme::DwarvenForge);
     }
 
     #[test]

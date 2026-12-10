@@ -1,49 +1,142 @@
 # Pomogularity
 
-Pomodoro meets the singularity. Pomogularity is a small Windows tray app that tells you when to take a break by growing a black hole on your screen.
+![Pomogularity black hole](assets/logo.png)
 
-- 5 minutes before a break, a small black hole appears on the main screen. It bends the screen around it like a lens, and it slowly drifts around.
-- It grows each minute until the break starts. At that point it is at full size (a quarter of the screen width by default).
-- It stays for the whole break.
-- When the break ends, it collapses and disappears.
+[![CI](https://github.com/Chepech/pomogularity/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Chepech/pomogularity/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Chepech/pomogularity?sort=semver)](https://github.com/Chepech/pomogularity/releases/latest)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%2B-lightgrey)
+![Rust](https://img.shields.io/badge/Rust-2024-orange?logo=rust)
+![UI](https://img.shields.io/badge/UI-Win32%20%2B%20egui-0078D6)
+![Idle](https://img.shields.io/badge/idle-0%25%20CPU-blue)
 
-The black hole does not block anything. Clicks and typing go through it to the windows below, so you can keep working. But you will notice it.
+> **Pomodoro meets the singularity.** A tray app that turns the science of short, regular breaks into a black hole on your screen. It grows for 5 minutes before each break, bends your work around it while the break lasts, and collapses when the break ends.
 
-## Start It
+**Pomogularity** is a small native Windows app. It runs in the system tray and follows a break schedule based on research. When a break comes, it shows a gravitational lens over your main screen. The lens does not block anything: clicks and typing go through it, so you can keep working. But you will notice it, and that is the point.
 
-1. Run `pomogularity.exe`. A small black hole icon appears in the system tray (click `^` near the clock if it is hidden).
-2. Optional, to start with Windows: press `Win + R`, type `shell:startup`, and put a shortcut to `pomogularity.exe` in that folder.
+No account, no cloud, no notifications to dismiss. One small executable.
 
-Only one copy runs at a time. Running it again does nothing.
+![A black hole bending a scrolling hex dump around it](assets/screenshots/hexdump.jpg)
 
-To see the effect right away, start it with `pomogularity.exe --preview`. This is the same as the Preview menu item.
+## How to Install
 
-## The Tray Icon
+Pomogularity is **not code-signed**: signing certificates cost money, and this is a free hobby project. Windows warns about any unsigned app the first time it runs. These steps get you past the warning safely.
+
+1. **Download** `pomogularity-vX.Y.Z-windows-x64.exe` and its `.sha256` file from the [latest release](https://github.com/Chepech/pomogularity/releases/latest).
+2. **Check the file** (optional, recommended). In PowerShell, in your Downloads folder:
+
+   ```powershell
+   Get-FileHash .\pomogularity-vX.Y.Z-windows-x64.exe -Algorithm SHA256
+   Get-Content .\pomogularity-vX.Y.Z-windows-x64.exe.sha256
+   ```
+
+   The two hashes must be the same. If they are not, delete the file and do not run it.
+3. **Move it** to a folder of your choice, for example `C:\Program Files\Pomogularity\`, and rename it to `pomogularity.exe` if you like.
+4. **Unblock it.** Right-click the file, choose **Properties**, tick **Unblock** at the bottom of the General tab, and click **OK**. This removes the "downloaded from the internet" mark.
+5. **Run it.** If SmartScreen still shows "Windows protected your PC", click **More info**, then **Run anyway**. Windows remembers this choice.
+6. **Find it in the tray.** A small black hole icon appears near the clock (click `^` if it is hidden). Right-click it and choose **Preview black hole (20 s)** to see the effect.
+7. **Start it with Windows** (optional). Press `Win + R`, type `shell:startup`, and put a shortcut to `pomogularity.exe` in the folder that opens.
+
+If **Smart App Control** is on (Windows 11), it blocks unknown unsigned apps, a copy you build yourself included, and has no "Run anyway" button. To run Pomogularity you have to turn Smart App Control off in **Windows Security → App & browser control**. On some Windows 11 versions it cannot be turned back on without resetting Windows, so check before you turn it off.
+
+You do not trust a binary from the internet? Good instinct. The release is built by the public [Release workflow](.github/workflows/release.yml) from the tagged source, and you can build the same thing yourself.
+
+To uninstall: choose **Quit** in the tray menu, delete the executable and its startup shortcut, and delete `%APPDATA%\Pomogularity\`.
+
+## Why Pomogularity
+
+I heard the idea of a break reminder that takes over your screen from someone else. I tried the apps that exist, and they were lackluster: a pop-up or a sound that you dismiss without reading, and the break never happens.
+
+The science behind regular breaks is good, and it is simple. What it lacks is a reminder you actually want to see. Pomogularity tries to make taking the break the fun option:
+
+- **A reminder you cannot unsee, that does not stop you.** A growing black hole is hard to ignore, but it never steals focus, blocks a click or eats a keystroke. You finish the sentence, then you take the break.
+- **A warning, not an interruption.** It starts small 5 minutes before the break and grows each minute, so you can wrap up instead of being cut off.
+- **Skipping costs something.** You can turn a black hole off, but each override adds 1 to a big red counter that never resets, marks the break red on your day, and brings the break back 1 hour later.
+- **Research defaults, your schedule.** Each day starts with the recommended breaks. You can move them around for today, and tomorrow the defaults come back.
+
+### The science
+
+| Finding | Source | What Pomogularity does |
+|---|---|---|
+| A 5 minute break in each hour, on top of the usual breaks, cut discomfort and eye strain with no loss of output | NIOSH field studies, [Galinsky 2000](https://stacks.cdc.gov/view/cdc/198356) and [2007](https://stacks.cdc.gov/view/cdc/186286) | A 5 minute break near the end of most work hours |
+| Breaks of 10 minutes or less give small, real gains in energy and lower fatigue | Meta-analysis of 22 samples, [Albulescu 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9432722/) | Breaks are short and frequent, not rare and long |
+| Breaks earlier in the day restore more, and frequent short breaks beat rare ones | [Hunter & Wu 2016](https://pubmed.ncbi.nlm.nih.gov/26375961/) | The longest break (15 min) is mid-morning |
+| A few minutes of light walking breaks up the harm of long sitting | [Duran 2023](https://pubmed.ncbi.nlm.nih.gov/36921112/) | The hole covers your work during the break: a good moment to stand up and walk |
+| The 20-20-20 eye rule has weak evidence | [Talens-Estarelles 2023](https://pubmed.ncbi.nlm.nih.gov/35963776/) | No 20 second eye reminders, only real breaks |
+
+---
+
+## Features
+
+- **Gravitational lens overlay**: a point-mass lens (`β = θ - θE²/θ`) bends the live screen around a black disc with a warm photon ring
+- **Grows on a schedule**: appears 5 minutes before a break, grows each minute, peaks at a quarter of the screen width (you can set 5 to 50%), stays for the whole break, then collapses
+- **Drifts slowly** around the main screen, so it never parks on the same spot
+- **Click-through**: clicks, typing and focus go to the windows below it
+- **Research-based day**: the recommended breaks come back every day. Move them for today without losing the defaults
+- **Office hours only**: work days, work hours and a lunch block (default Monday to Friday, 09:00 to 18:00, lunch 15:00 to 16:00). Nothing happens outside them, and lunch is always quiet
+- **Overrides that count**: turn a black hole off from the tray. Each override adds 1 to a red counter, shows the break in red on the timeline, and snoozes it 1 hour
+- **Tray-first**: the next break on hover, today's breaks and actions on right click. The settings window is a separate process that exists only while it is open
+- **Preview**: see the full effect in 20 seconds, from the tray or with `--preview`
+- **Themes**: Dark, Light and **Dwarven Forge**, based on the Anvilmar UI Design System: forge-black panels, purple armature and ember breaks
+- **Tiny at rest**: one thread and a 5 second tick between breaks, with no measurable CPU
+
+## A Look Around
+
+### The black hole
+
+Shown at the top of this page over a scrolling hex dump: the straight columns bend around the hole, and the photon ring glows at the Einstein radius. Over real apps it looks like this:
+
+| Over a game launcher | Over a music player |
+|---|---|
+| ![Black hole over a game launcher](assets/screenshots/launcher.jpg) | ![Black hole over a music player](assets/screenshots/music.jpg) |
+
+These are phone photos of the monitor, and that is not a style choice. The overlay is excluded from screen capture, so screenshots, screen recordings, screen sharing and remote desktop sessions do not show it. The hole must not see itself when it copies the screen under it, and Windows can only hide a window from every capture at once. Only your eyes, and a camera, see it.
+
+### Schedule and settings
+
+The red override counter, today's timeline (blue breaks, grey lunch, red overrides, a yellow line for now), the break list, office hours and the black hole size.
+
+![Settings window](assets/screenshots/settings.png)
+
+## Running It
+
+See [How to Install](#how-to-install) for the first run. After that:
+
+- Only one copy runs at a time. Running it again does nothing.
+- `pomogularity.exe --preview` shows the effect right away, the same as the Preview menu item.
+
+## Use
+
+### The tray icon
 
 - **Hover**: shows the next break.
 - **Left click**: opens the schedule and settings window.
 - **Right click**: opens the menu:
   - **Today's breaks**: the list for today. `✔ done`, `▶ now` and `✖ overridden` mark each break.
   - **Override this break (snooze 1 h)**: turns off the black hole that is on screen now. Available only while a black hole is showing. See [Overrides](#overrides).
-  - **Preview black hole (20 s)**: shows the full effect now, sped up: 10 s of growth, 10 s at full size, then the collapse. Use Override to stop it early.
+  - **Preview black hole (20 s)**: the full effect, sped up: 10 s of growth, 10 s at full size, then the collapse. Use Override to stop it early.
   - **Schedule & settings…**: opens the settings window.
   - **Quit**: closes Pomogularity.
 
-## The Settings Window
+### The settings window
 
-- **Red counter** at the top: how many times you have overridden a break, all time. It never resets.
-- **Today's timeline**: your office day. Blue blocks are breaks, the grey block is lunch, red blocks are breaks you overrode, and the yellow line is now.
-  - Drag a blue block left or right to move a break. It snaps to 5 minutes.
-  - Hover a block to see its times.
-- **Break list**: change the start time and length of each break, remove breaks, or add one.
-  - Click a time and type `HH:MM`, or drag it left or right.
-  - **Reset to recommended** puts back the research-based breaks for today. Overridden breaks stay, in red, and their slot is not added again. Snoozed copies and your own changes are dropped.
-- **Office hours**: work days, work hours, lunch, and the black hole size.
+- **Red counter**: how many times you have overridden a break, all time. It never resets.
+- **Today's timeline**: drag a blue block left or right to move a break. It snaps to 5 minutes. Hover a block to see its times.
+- **Break list**: change the start time and length of each break, remove breaks, or add one. Click a time and type `HH:MM`, or drag it left or right.
+- **Reset to recommended**: puts back the research-based breaks for today. Overridden breaks stay, in red, and their slot is not added again. Snoozed copies and your own changes are dropped.
+- **Office hours**: work days, work hours, lunch, the black hole size and the theme.
 - **Why these breaks**: the research behind the defaults.
 
-Changes save at once. The tray app picks them up within 5 seconds.
+Changes save at once. The tray app picks them up within 5 seconds. A break moved into lunch does not show a black hole.
 
-A break moved into lunch does not show a black hole: lunch always stays quiet.
+### Overrides
+
+When you choose **Override this break**:
+
+1. The black hole collapses.
+2. The red counter goes up by 1.
+3. The break shows in red on today's timeline.
+4. The break comes back 1 hour later, with the same length. If that time falls in lunch, it moves to 5 minutes after lunch, so its warning starts when lunch ends. It is dropped if it does not fit before the end of the work day, or if it lands on a break that is already planned (that break counts as the snooze).
 
 ## Defaults
 
@@ -56,47 +149,144 @@ The schedule resets to the recommended breaks every day.
 | Lunch | 15:00 to 16:00 (no black hole) |
 | Breaks | 09:55, 10:55, 11:45 (15 min), 12:55, 13:55, 16:55, 17:25. All others 5 min |
 | Black hole size | 25% of the main screen width |
+| Theme | Dark |
 
-Why these breaks: NIOSH studies found that a 5 minute break each hour lowers discomfort and eye strain without lowering output, and breaks earlier in the day restore more, so the longest break is mid-morning. See the research note in the project documentation.
+## Configuration
 
-Outside work days and work hours, Pomogularity does nothing.
+Settings live in the settings window and in `%APPDATA%\Pomogularity\`:
 
-## Overrides
-
-You can turn off a black hole with **Override this break**. When you do:
-
-1. The black hole collapses.
-2. The red counter goes up by 1.
-3. The break shows in red on today's timeline.
-4. The break comes back 1 hour later, with the same length. If that time falls in lunch, it moves to 5 minutes after lunch, so its warning starts when lunch ends. It is dropped if it does not fit before the end of the work day, or if it lands on a break that is already planned (that break counts as the snooze).
-
-## Where Your Data Is
-
-`%APPDATA%\Pomogularity\`:
-
-- `config.json`: office hours and black hole size.
-- `state.json`: today's breaks and the override counter.
+| File | Holds |
+|---|---|
+| `config.json` | Work days, work hours, lunch, black hole size, theme |
+| `state.json` | Today's breaks and the override counter |
 
 Delete the folder to reset everything, counter included.
 
-If a file is damaged (for example after a crash), Pomogularity renames it to `*.json.bad` and starts with defaults. Fix the `.bad` file by hand and rename it back to keep your counter.
+Writes go to a temporary file first and then replace the real file, so a crash never leaves half a file. If a file is damaged anyway, Pomogularity renames it to `*.json.bad` and starts with defaults. Fix the `.bad` file by hand and rename it back to keep your counter.
+
+## Architecture
+
+```
+pomogularity.exe (one binary, two roles)
+├─ tray process (default, always running, one thread)
+│  ├─ tray      Shell_NotifyIcon, menu, 5 s tick, frame timer only while a hole is visible
+│  ├─ overlay   layered click-through window, excluded from capture, size easing and drift
+│  └─ lens      lookup table built once per size, applied to the captured screen
+├─ settings process (--settings, only while the window is open)
+│  └─ settings  egui window: counter, timeline, break list, office hours
+└─ shared
+   ├─ model     schedule, phases, day roll, overrides (pure logic, unit tested)
+   └─ store     JSON in %APPDATA%, atomic writes, change detection by file time
+```
+
+The two processes never talk to each other directly. They share two JSON files, and each one reloads a file when its modified time changes.
+
+```mermaid
+flowchart LR
+    T[5 s tick] --> R[reload config and state<br/>if a file changed]
+    R --> D{new day?}
+    D -->|yes| N[reset to recommended breaks<br/>keep the counter]
+    D -->|no| P
+    N --> P[phase at now]
+    P -->|Off| H[collapse and hide]
+    P -->|Warning, step 1 to 5| G[grow to step / 6 of max]
+    P -->|Break| F[full size]
+    G --> A[frame timer on<br/>about 21 fps]
+    F --> A
+    H --> Z[frame timer off<br/>0 CPU]
+```
+
+### How the lens works
+
+Each frame, the overlay copies the screen square under the hole, bends it through a lookup table, and draws the result as a premultiplied BGRA layered window.
+
+```mermaid
+flowchart LR
+    C[BitBlt the square<br/>under the hole] --> L[lookup table:<br/>source pixel, darkening, glow, alpha]
+    L --> O[UpdateLayeredWindow]
+    O -.->|excluded from capture| C
+```
+
+- **Capture exclusion** makes it possible. The overlay uses `WDA_EXCLUDEFROMCAPTURE`, so `BitBlt` sees the windows under the hole and not the hole itself. It is also why screenshots and screen sharing do not show it.
+- **The lookup table** holds, for each output pixel, the source pixel from the lens equation `β = θ - θE²/θ`, a darkening factor and the photon ring glow. It is built once per size, and the size is rounded to 16 px, so most frames only copy and look up.
+- **The edge fades** into the real screen, so there is no visible border.
+- **Growth and collapse** use exponential easing with a minimum speed, so the hole always reaches its target and never stalls at a small size.
+
+### Performance
+
+Measured on Windows 11 with the release build, on a 3440 px wide main screen:
+
+| Metric | Result |
+|---|---|
+| CPU between breaks | 0% over 30 s |
+| Memory between breaks | about 5 MB private |
+| Threads | 1 |
+| CPU while a hole shows | about 6 to 15% of one core |
+| Frame cost at 858 px | `BitBlt` 6 to 9 ms, lens 1.7 ms |
+| Frame rate | about 21 fps while the hole changes size, about 16 fps at a steady size |
+| Settings window | separate process, only while it is open |
+
+Backed by 9 unit tests on the schedule, the overrides, the day roll, the config repair, the themes and the lens. CI runs `cargo fmt`, `cargo clippy -D warnings`, the tests and a release build on Windows for every push and pull request.
+
+### What Pomogularity is (and is not)
+
+Pomogularity is a **nudge**, not an enforcer. It never locks the screen, never takes focus, and never stops you from working. The black hole makes the break hard to ignore, and the override counter makes skipping visible. The choice stays yours.
 
 ## Limits
 
 - The black hole shows on the main screen only.
-- Needs Windows 10 version 2004 or later (it uses capture exclusion so the black hole can see what is under it).
-- Screenshots and screen sharing do not show the black hole. That is how it can see the screen under itself.
+- Needs Windows 10 version 2004 or later (capture exclusion).
+- Screenshots, screen recordings, screen sharing and remote desktop sessions do not show the black hole.
 - If the settings window is already open, clicking the tray icon does not bring it to the front. Use the taskbar.
-- While a black hole shows, it uses about 6 to 15% of one CPU core. Between breaks it uses no CPU and about 5 MB of memory.
 
-## Build From Source
+## Development
 
-Built from WSL for Windows, with no Visual Studio install needed on the WSL side:
+Requirements: Rust (stable, edition 2024). It is built from WSL for Windows. The WSL side needs no Visual Studio, only access to the MSVC and Windows SDK libraries installed on the Windows side.
 
 ```bash
 rustup target add x86_64-pc-windows-msvc
-cargo build --release        # target and linker are set in .cargo/config.toml
-cargo test --target x86_64-unknown-linux-gnu
+cargo build --release                           # target and linker set in .cargo/config.toml
+cargo test --target x86_64-unknown-linux-gnu    # schedule and lens tests run on Linux
+cargo clippy --release --all-targets -- -D warnings
 ```
 
-`.cargo/config.toml` points `rust-lld` at the MSVC and Windows SDK libraries installed on the Windows side. Change those paths if your versions differ.
+`.cargo/config.toml` points `rust-lld` at the MSVC and Windows SDK libraries on the Windows side. Change those paths if your versions differ.
+
+| Module | Role |
+|---|---|
+| `src/model.rs` | Schedule, phases, overrides, config repair. No Windows code |
+| `src/lens.rs` | Lens lookup table and the per-frame apply. No Windows code |
+| `src/store.rs` | JSON load and save, atomic writes, change detection |
+| `src/tray.rs` | Tray icon, menu, tick and frame timers |
+| `src/overlay.rs` | Layered window, capture, easing and drift |
+| `src/settings.rs` | The egui settings window |
+| `src/win.rs` | Small Win32 helpers: time, single instance, icon pixels |
+
+### CI and releases
+
+| Workflow | Runs on | Does |
+|---|---|---|
+| [CI](.github/workflows/ci.yml) | Every push and pull request to `main` | Format check, clippy, tests and a release build on `windows-latest`. The exe is kept as a workflow artifact |
+| [Release](.github/workflows/release.yml) | A pushed `vX.Y.Z` tag | Checks the tag matches `Cargo.toml`, tests, builds, and publishes the exe with its SHA-256 file as a GitHub release |
+
+To release: set `version` in `Cargo.toml`, commit, then `git tag vX.Y.Z && git push origin vX.Y.Z`.
+
+The runners build natively on Windows, so the workflows remove `.cargo/config.toml` (the WSL cross-compile settings) before building.
+
+## Roadmap
+
+### Every monitor
+
+Today the black hole lives on the main screen. Next: show it on the screen you are working on, and handle mixed DPI between screens.
+
+### Faster capture
+
+GDI `BitBlt` is most of the frame cost (6 to 9 ms). DXGI Desktop Duplication would cut it and bring the CPU cost of a full-size hole down further.
+
+### Bring the settings window forward
+
+A second click on the tray icon should raise the settings window that is already open, not do nothing.
+
+## License
+
+[Apache License 2.0](LICENSE)

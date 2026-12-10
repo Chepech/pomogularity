@@ -3,6 +3,8 @@ name = "pomogularity"
 version = "0.1.0"
 edition = "2024"
 description = "Break reminder that grows a black hole on your screen"
+license = "Apache-2.0"
+repository = "https://github.com/Chepech/pomogularity"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

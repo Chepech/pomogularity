@@ -3,7 +3,7 @@
 //! tray process never loads a GPU or UI toolkit.
 
 use crate::{
-    model::{self, Break, Config, State, hhmm},
+    model::{self, Break, Config, State, Theme, hhmm},
     store::{self, CONFIG, STATE, Watch},
     win,
 };
@@ -11,9 +11,6 @@ use eframe::egui::{
     self, Color32, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Vec2,
 };
 
-const RED: Color32 = Color32::from_rgb(220, 40, 40);
-const BLUE: Color32 = Color32::from_rgb(70, 120, 220);
-const GREY: Color32 = Color32::from_gray(90);
 const SNAP: f32 = 5.0;
 const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -45,11 +42,17 @@ struct Settings {
     state_ok: bool,
     /// Break being dragged on the timeline and the unspent drag in minutes.
     drag: Option<(usize, f32)>,
+    /// Theme whose visuals are set on the context, so they are set only on change.
+    applied: Option<Theme>,
 }
 
 impl eframe::App for Settings {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.reload();
+        if self.applied != Some(self.cfg.theme) {
+            ui.ctx().set_visuals(visuals(self.cfg.theme));
+            self.applied = Some(self.cfg.theme);
+        }
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_secs(1));
         egui::CentralPanel::default().show(ui, |ui| {
@@ -98,22 +101,24 @@ impl Settings {
     }
 
     fn counter(&self, ui: &mut egui::Ui) {
+        let red = palette(self.cfg.theme).red;
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new(self.state.overrides.to_string())
                     .size(96.0)
                     .strong()
-                    .color(RED),
+                    .color(red),
             );
             ui.vertical(|ui| {
                 ui.add_space(28.0);
-                ui.label(RichText::new("breaks overridden").size(22.0).color(RED));
+                ui.label(RichText::new("breaks overridden").size(22.0).color(red));
                 ui.label("All time. Each override snoozes the break by 1 hour.");
             });
         });
     }
 
     fn timeline(&mut self, ui: &mut egui::Ui) {
+        let pal = palette(self.cfg.theme);
         let (lo, hi) = (self.cfg.office_start as f32, self.cfg.office_end as f32);
         let (rect, _) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), 90.0), Sense::hover());
@@ -126,31 +131,31 @@ impl Settings {
         let x = |m: f32| bar.left() + (m - lo) * px_per_min;
         let p = ui.painter_at(rect);
 
-        p.rect_filled(bar, CornerRadius::same(4), Color32::from_gray(35));
+        p.rect_filled(bar, CornerRadius::same(4), pal.track);
         let lunch = Rect::from_x_y_ranges(
             x(self.cfg.lunch_start as f32)..=x(self.cfg.lunch_end as f32),
             bar.y_range(),
         );
-        p.rect_filled(lunch, CornerRadius::ZERO, GREY);
+        p.rect_filled(lunch, CornerRadius::ZERO, pal.lunch);
         p.text(
             lunch.center(),
             egui::Align2::CENTER_CENTER,
             "Lunch",
             egui::FontId::proportional(13.0),
-            Color32::WHITE,
+            pal.lunch_text,
         );
         for h in (self.cfg.office_start.div_ceil(60))..=(self.cfg.office_end / 60) {
             let hx = x((h * 60) as f32);
             p.line_segment(
                 [Pos2::new(hx, bar.top()), Pos2::new(hx, bar.top() + 6.0)],
-                Stroke::new(1.0, Color32::GRAY),
+                Stroke::new(1.0, pal.tick),
             );
             p.text(
                 Pos2::new(hx, rect.top()),
                 egui::Align2::CENTER_TOP,
                 format!("{h}:00"),
                 egui::FontId::proportional(12.0),
-                Color32::GRAY,
+                pal.tick,
             );
         }
 
@@ -168,17 +173,17 @@ impl Settings {
                 Sense::drag(),
             );
             let color = if b.overridden {
-                RED
+                pal.red
             } else if resp.hovered() || resp.dragged() {
-                BLUE.gamma_multiply(1.3)
+                pal.brk_hot
             } else {
-                BLUE
+                pal.brk
             };
             p.rect_filled(r, CornerRadius::same(3), color);
             p.rect_stroke(
                 r,
                 CornerRadius::same(3),
-                Stroke::new(1.0, Color32::WHITE),
+                Stroke::new(1.0, pal.edge),
                 StrokeKind::Inside,
             );
             let tip = format!(
@@ -211,7 +216,7 @@ impl Settings {
                     Pos2::new(x(now), bar.top()),
                     Pos2::new(x(now), bar.bottom()),
                 ],
-                Stroke::new(2.0, Color32::YELLOW),
+                Stroke::new(2.0, pal.now),
             );
         }
         if dropped {
@@ -222,6 +227,7 @@ impl Settings {
     }
 
     fn break_list(&mut self, ui: &mut egui::Ui) {
+        let red = palette(self.cfg.theme).red;
         let (lo, hi) = (self.cfg.office_start, self.cfg.office_end);
         let mut changed = false;
         let mut remove = None;
@@ -243,7 +249,7 @@ impl Settings {
                     changed |= commit(&r);
                 });
                 if b.overridden {
-                    ui.label(RichText::new("overridden").color(RED));
+                    ui.label(RichText::new("overridden").color(red));
                 } else if ui.button("Remove").clicked() {
                     remove = Some(i);
                 }
@@ -335,12 +341,126 @@ impl Settings {
             c.max_size = pct / 100.0;
             changed |= commit(&r);
             ui.end_row();
+            ui.label("Theme");
+            egui::ComboBox::from_id_salt("theme")
+                .selected_text(c.theme.name())
+                .show_ui(ui, |ui| {
+                    for t in Theme::ALL {
+                        changed |= ui.selectable_value(&mut c.theme, t, t.name()).changed();
+                    }
+                });
+            ui.end_row();
         });
         ui.label("Hour changes apply to the recommended breaks from tomorrow, or now with Reset to recommended.");
         if changed {
             // Keep lunch inside the work hours when those move.
             c.sanitize();
             self.save_cfg();
+        }
+    }
+}
+
+/// Colors the timeline and counter draw with. Overrides stay red in every theme.
+struct Palette {
+    red: Color32,
+    brk: Color32,
+    brk_hot: Color32,
+    track: Color32,
+    lunch: Color32,
+    lunch_text: Color32,
+    tick: Color32,
+    now: Color32,
+    edge: Color32,
+}
+
+/// Anvilmar UI Design System tokens used by the Dwarven Forge theme.
+mod forge {
+    use eframe::egui::Color32;
+    pub const BG_0: Color32 = Color32::from_rgb(0x08, 0x07, 0x0c);
+    pub const BG_1: Color32 = Color32::from_rgb(0x0f, 0x0d, 0x16);
+    pub const BG_2: Color32 = Color32::from_rgb(0x16, 0x13, 0x1f);
+    pub const BG_3: Color32 = Color32::from_rgb(0x1d, 0x19, 0x29);
+    pub const FG_1: Color32 = Color32::from_rgb(0xe8, 0xe4, 0xf0);
+    pub const FG_2: Color32 = Color32::from_rgb(0xa8, 0xa2, 0xbc);
+    pub const FG_3: Color32 = Color32::from_rgb(0x6b, 0x65, 0x80);
+    pub const PURPLE_ARM: Color32 = Color32::from_rgb(0x3a, 0x2f, 0x55);
+    pub const PURPLE_ARM_HI: Color32 = Color32::from_rgb(0x4d, 0x3f, 0x6e);
+    pub const PURPLE_MID: Color32 = Color32::from_rgb(0x6b, 0x4f, 0xb0);
+    pub const PURPLE_GLOW: Color32 = Color32::from_rgb(0x9d, 0x7d, 0xf7);
+    pub const EMBER_DEEP: Color32 = Color32::from_rgb(0x5a, 0x2a, 0x0a);
+    pub const EMBER: Color32 = Color32::from_rgb(0xff, 0x6a, 0x1f);
+    pub const EMBER_HOT: Color32 = Color32::from_rgb(0xff, 0x8a, 0x3d);
+    pub const EMBER_GLOW: Color32 = Color32::from_rgb(0xff, 0xb0, 0x70);
+    pub const ERR_HI: Color32 = Color32::from_rgb(0xd6, 0x50, 0x50);
+}
+
+fn palette(theme: Theme) -> Palette {
+    match theme {
+        Theme::Light => Palette {
+            red: Color32::from_rgb(200, 30, 30),
+            brk: Color32::from_rgb(40, 100, 210),
+            brk_hot: Color32::from_rgb(70, 135, 240),
+            track: Color32::from_gray(225),
+            lunch: Color32::from_gray(175),
+            lunch_text: Color32::BLACK,
+            tick: Color32::from_gray(100),
+            now: Color32::from_rgb(210, 140, 0),
+            edge: Color32::WHITE,
+        },
+        Theme::DwarvenForge => Palette {
+            red: forge::ERR_HI,
+            brk: forge::EMBER,
+            brk_hot: forge::EMBER_HOT,
+            track: forge::BG_2,
+            lunch: forge::PURPLE_ARM,
+            lunch_text: forge::FG_2,
+            tick: forge::FG_3,
+            now: forge::PURPLE_GLOW,
+            edge: forge::EMBER_GLOW,
+        },
+        Theme::Dark | Theme::Unknown => Palette {
+            red: Color32::from_rgb(220, 40, 40),
+            brk: Color32::from_rgb(70, 120, 220),
+            brk_hot: Color32::from_rgb(95, 150, 250),
+            track: Color32::from_gray(35),
+            lunch: Color32::from_gray(90),
+            lunch_text: Color32::WHITE,
+            tick: Color32::GRAY,
+            now: Color32::YELLOW,
+            edge: Color32::WHITE,
+        },
+    }
+}
+
+fn visuals(theme: Theme) -> egui::Visuals {
+    match theme {
+        Theme::Light => egui::Visuals::light(),
+        Theme::Dark | Theme::Unknown => egui::Visuals::dark(),
+        Theme::DwarvenForge => {
+            use forge::*;
+            let mut v = egui::Visuals::dark();
+            v.panel_fill = BG_0;
+            v.window_fill = BG_1;
+            v.extreme_bg_color = BG_1;
+            v.faint_bg_color = BG_1;
+            v.hyperlink_color = PURPLE_GLOW;
+            v.selection.bg_fill = PURPLE_MID;
+            v.selection.stroke = Stroke::new(1.0, FG_1);
+            let w = &mut v.widgets;
+            w.noninteractive.bg_stroke = Stroke::new(1.0, PURPLE_ARM);
+            w.noninteractive.fg_stroke = Stroke::new(1.0, FG_1);
+            for (s, fill, edge, text) in [
+                (&mut w.inactive, BG_2, PURPLE_ARM, FG_1),
+                (&mut w.hovered, BG_3, PURPLE_ARM_HI, EMBER_GLOW),
+                (&mut w.active, EMBER_DEEP, EMBER, EMBER_GLOW),
+                (&mut w.open, BG_3, PURPLE_ARM_HI, FG_1),
+            ] {
+                s.bg_fill = fill;
+                s.weak_bg_fill = fill;
+                s.bg_stroke = Stroke::new(1.0, edge);
+                s.fg_stroke = Stroke::new(1.0, text);
+            }
+            v
         }
     }
 }
