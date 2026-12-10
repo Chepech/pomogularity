@@ -1,0 +1,11 @@
+# Cross-compile to Windows from WSL with rust-lld and the MSVC/SDK libs already installed on the host.
+[build]
+target = "x86_64-pc-windows-msvc"
+
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld"
+rustflags = [
+  "-Lnative=/mnt/c/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/MSVC/14.51.36231/lib/x64",
+  "-Lnative=/mnt/c/Program Files (x86)/Windows Kits/10/Lib/10.0.26100.0/ucrt/x64",
+  "-Lnative=/mnt/c/Program Files (x86)/Windows Kits/10/Lib/10.0.26100.0/um/x64",
+]
