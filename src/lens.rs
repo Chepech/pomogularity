@@ -74,7 +74,7 @@ fn texel(r: f32, dx: f32, dy: f32, half: f32, d: usize) -> Texel {
 
 /// Write premultiplied BGRA output from a BGRA capture. Both buffers are `d*d*4`.
 pub fn apply(lut: &[Texel], capture: &[u8], out: &mut [u8]) {
-    for (t, px) in lut.iter().zip(out.chunks_exact_mut(4)) {
+    for (t, px) in lut.iter().zip(out.as_chunks_mut::<4>().0) {
         let a = t.alpha as u32;
         let base = if t.src == u32::MAX {
             [0u8; 3]
@@ -119,7 +119,7 @@ mod tests {
         let cap = vec![255u8; d * d * 4];
         let mut out = vec![0u8; d * d * 4];
         apply(&lut, &cap, &mut out);
-        for px in out.chunks_exact(4) {
+        for px in out.as_chunks::<4>().0 {
             assert!(px[0] <= px[3] && px[1] <= px[3] && px[2] <= px[3]);
         }
     }
