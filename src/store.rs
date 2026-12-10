@@ -39,7 +39,7 @@ pub fn modified(name: &str) -> Option<SystemTime> {
 }
 
 /// Tracks one file's modified time to tell when another process wrote it.
-#[derive(Default)]
+#[derive(Default, PartialEq)]
 pub struct Watch(Option<SystemTime>);
 
 impl Watch {
@@ -59,11 +59,21 @@ impl Watch {
 
 /// Reload `value` from `name` when another process changed the file. A failed
 /// read keeps `value` and resets the watch, so the next call tries again.
-pub fn refresh<T: DeserializeOwned>(name: &str, watch: &mut Watch, value: &mut T) {
-    if watch.changed(name) {
-        match load(name) {
-            Some(v) => *value = v,
-            None => *watch = Watch::default(),
-        }
+/// Returns true when `value` was replaced.
+pub fn refresh<T: DeserializeOwned>(name: &str, watch: &mut Watch, value: &mut T) -> bool {
+    if !watch.changed(name) {
+        return false;
     }
+    match load(name) {
+        Some(v) => *value = v,
+        None => *watch = Watch::default(),
+    }
+    *watch != Watch::default()
+}
+
+/// True when it is safe to write a fresh state: it was loaded once, or there
+/// is no file. A file that exists but did not load yet must not be replaced,
+/// or the all-time override counter would be lost.
+pub fn may_write(loaded: bool, name: &str) -> bool {
+    loaded || modified(name).is_none()
 }

@@ -39,6 +39,8 @@ struct App {
     state: State,
     watch_cfg: Watch,
     watch_state: Watch,
+    /// `state.json` was read at least once; see `store::may_write`.
+    state_ok: bool,
     phase: Phase,
     overlay: Overlay,
     /// Current frame timer interval, 0 when stopped.
@@ -98,6 +100,7 @@ pub fn run() {
             state: State::default(),
             watch_cfg: Watch::default(),
             watch_state: Watch::default(),
+            state_ok: false,
             phase: Phase::Off,
             overlay: Overlay::new(),
             frame_ms: 0,
@@ -124,8 +127,10 @@ impl App {
     fn tick(&mut self) {
         let now = win::now();
         store::refresh(CONFIG, &mut self.watch_cfg, &mut self.cfg);
-        store::refresh(STATE, &mut self.watch_state, &mut self.state);
-        if model::roll_day(&mut self.state, &self.cfg, &now.date) {
+        self.state_ok |= store::refresh(STATE, &mut self.watch_state, &mut self.state);
+        if store::may_write(self.state_ok, STATE)
+            && model::roll_day(&mut self.state, &self.cfg, &now.date)
+        {
             self.save_state();
         }
         self.phase = model::phase_at(&self.state, &self.cfg, now.weekday, now.minute);
@@ -208,12 +213,18 @@ impl App {
         }
     }
 
+    /// Earliest pending break today, or None on days and hours with no breaks.
     fn next_break(&self) -> Option<&model::Break> {
-        let now = win::now().minute as u32;
+        let now = win::now();
+        let min = now.minute as u32;
+        if !self.cfg.is_work_day(now.weekday) || min >= self.cfg.office_end {
+            return None;
+        }
         self.state
             .breaks
             .iter()
-            .find(|b| !b.overridden && b.end() > now)
+            .filter(|b| !b.overridden && b.end() > min)
+            .min_by_key(|b| b.start)
     }
 
     fn update_tip(&mut self) {
@@ -425,7 +436,8 @@ fn make_icon() -> HICON {
         }
         let px = std::slice::from_raw_parts_mut(bits.cast::<u32>(), (S * S) as usize);
         px.copy_from_slice(&win::icon_argb());
-        let mask = CreateBitmap(S, S, 1, 1, std::ptr::null());
+        let zeros = [0u8; (S * S / 8) as usize];
+        let mask = CreateBitmap(S, S, 1, 1, zeros.as_ptr().cast());
         let info = ICONINFO {
             fIcon: 1,
             xHotspot: 0,

@@ -37,7 +37,7 @@ To see the effect right away, start it with `pomogularity.exe --preview`. This i
   - Hover a block to see its times.
 - **Break list**: change the start time and length of each break, remove breaks, or add one.
   - Click a time and type `HH:MM`, or drag it left or right.
-  - **Reset to recommended** puts back the research-based breaks for today. Overridden breaks stay, in red.
+  - **Reset to recommended** puts back the research-based breaks for today. Overridden breaks stay, in red, and their slot is not added again. Snoozed copies and your own changes are dropped.
 - **Office hours**: work days, work hours, lunch, and the black hole size.
 - **Why these breaks**: the research behind the defaults.
 

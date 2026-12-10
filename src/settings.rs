@@ -41,6 +41,8 @@ struct Settings {
     state: State,
     watch_cfg: Watch,
     watch_state: Watch,
+    /// `state.json` was read at least once; see `store::may_write`.
+    state_ok: bool,
     /// Break being dragged on the timeline and the unspent drag in minutes.
     drag: Option<(usize, f32)>,
 }
@@ -71,9 +73,11 @@ impl Settings {
     fn reload(&mut self) {
         store::refresh(CONFIG, &mut self.watch_cfg, &mut self.cfg);
         if self.drag.is_none() {
-            store::refresh(STATE, &mut self.watch_state, &mut self.state);
+            self.state_ok |= store::refresh(STATE, &mut self.watch_state, &mut self.state);
         }
-        if model::roll_day(&mut self.state, &self.cfg, &win::now().date) {
+        if store::may_write(self.state_ok, STATE)
+            && model::roll_day(&mut self.state, &self.cfg, &win::now().date)
+        {
             self.save_state();
         }
     }
@@ -153,7 +157,12 @@ impl Settings {
                 x(b.start as f32)..=x(b.end() as f32).max(x(b.start as f32) + 4.0),
                 bar.shrink(10.0).y_range(),
             );
-            let resp = ui.interact(r, ui.scope_id().with(("break", i)), Sense::drag());
+            // Wider hit area than the drawn block, so short breaks are easy to grab.
+            let resp = ui.interact(
+                r.expand2(Vec2::new(5.0, 0.0)),
+                ui.scope_id().with(("break", i)),
+                Sense::drag(),
+            );
             let color = if b.overridden {
                 RED
             } else if resp.hovered() || resp.dragged() {
@@ -219,17 +228,15 @@ impl Settings {
             ui.end_row();
             for (i, b) in self.state.breaks.iter_mut().enumerate() {
                 ui.add_enabled_ui(!b.overridden, |ui| {
-                    changed |= time_edit(ui, &mut b.start, lo, hi.saturating_sub(b.dur)).changed();
+                    changed |= commit(&time_edit(ui, &mut b.start, lo, hi.saturating_sub(b.dur)));
                 });
                 ui.add_enabled_ui(!b.overridden, |ui| {
-                    if ui
-                        .add(egui::DragValue::new(&mut b.dur).range(1..=60))
-                        .changed()
-                    {
+                    let r = ui.add(egui::DragValue::new(&mut b.dur).range(1..=60));
+                    if r.changed() {
                         // Keep the longer break inside office hours.
                         b.start = b.start.min(hi.saturating_sub(b.dur)).max(lo);
-                        changed = true;
                     }
+                    changed |= commit(&r);
                 });
                 if b.overridden {
                     ui.label(RichText::new("overridden").color(RED));
@@ -291,30 +298,54 @@ impl Settings {
         });
         egui::Grid::new("hours").show(ui, |ui| {
             ui.label("Work");
-            changed |=
-                time_edit(ui, &mut c.office_start, 0, c.office_end.saturating_sub(60)).changed();
-            changed |= time_edit(ui, &mut c.office_end, c.office_start + 60, 24 * 60).changed();
+            changed |= commit(&time_edit(
+                ui,
+                &mut c.office_start,
+                0,
+                c.office_end.saturating_sub(60),
+            ));
+            changed |= commit(&time_edit(
+                ui,
+                &mut c.office_end,
+                c.office_start + 60,
+                24 * 60,
+            ));
             ui.end_row();
             ui.label("Lunch");
-            changed |= time_edit(ui, &mut c.lunch_start, c.office_start, c.lunch_end).changed();
-            changed |= time_edit(ui, &mut c.lunch_end, c.lunch_start, c.office_end).changed();
+            changed |= commit(&time_edit(
+                ui,
+                &mut c.lunch_start,
+                c.office_start,
+                c.lunch_end,
+            ));
+            changed |= commit(&time_edit(
+                ui,
+                &mut c.lunch_end,
+                c.lunch_start,
+                c.office_end,
+            ));
             ui.end_row();
             ui.label("Black hole size");
             let mut pct = c.max_size * 100.0;
-            if ui
-                .add(egui::Slider::new(&mut pct, 5.0..=50.0).suffix("% of screen width"))
-                .changed()
-            {
-                c.max_size = pct / 100.0;
-                changed = true;
-            }
+            let r = ui.add(egui::Slider::new(&mut pct, 5.0..=50.0).suffix("% of screen width"));
+            c.max_size = pct / 100.0;
+            changed |= commit(&r);
             ui.end_row();
         });
         ui.label("Hour changes apply to the recommended breaks from tomorrow, or now with Reset to recommended.");
+        // Keep lunch inside the work hours when those move.
+        c.lunch_start = c.lunch_start.clamp(c.office_start, c.office_end);
+        c.lunch_end = c.lunch_end.clamp(c.lunch_start, c.office_end);
         if changed {
             self.save_cfg();
         }
     }
+}
+
+/// True when an edit is finished: a typed or clicked change, or the end of a
+/// drag. Saving only then avoids a file write on every frame of a drag.
+fn commit(r: &egui::Response) -> bool {
+    (r.changed() && !r.dragged()) || r.drag_stopped()
 }
 
 fn time_edit(ui: &mut egui::Ui, v: &mut u32, lo: u32, hi: u32) -> egui::Response {
