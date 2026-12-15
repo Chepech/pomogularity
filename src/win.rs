@@ -45,16 +45,21 @@ pub fn single_instance(name: &str) -> bool {
     }
 }
 
+/// Window class of the tray process, found by `install` to close it.
+pub const TRAY_CLASS: &str = "PomogularityTray";
+
 pub const ICON_SIZE: usize = 32;
 
-/// The app icon: dark disc, warm ring, clear outside. Premultiplied
+/// The app icon at `size` px: dark disc, warm ring, clear outside. Premultiplied
 /// `0xAARRGGBB` per pixel, row by row, the layout of a 32-bit DIB.
-pub fn icon_argb() -> Vec<u32> {
-    let c = ICON_SIZE as f32 / 2.0 - 0.5;
-    (0..ICON_SIZE * ICON_SIZE)
+pub fn icon_argb(size: usize) -> Vec<u32> {
+    let c = size as f32 / 2.0 - 0.5;
+    // Radii below are drawn for 32 px.
+    let k = 32.0 / size as f32;
+    (0..size * size)
         .map(|i| {
-            let (x, y) = ((i % ICON_SIZE) as f32 - c, (i / ICON_SIZE) as f32 - c);
-            match (x * x + y * y).sqrt() {
+            let (x, y) = ((i % size) as f32 - c, (i / size) as f32 - c);
+            match (x * x + y * y).sqrt() * k {
                 r if r < 9.0 => 0xFF00_0000,
                 r if r < 12.5 => 0xFFFF_9A2E,
                 r if r < 15.0 => 0x6044_2000,

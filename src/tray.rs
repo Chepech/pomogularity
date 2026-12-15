@@ -63,12 +63,13 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
 
 pub fn run() {
     if !win::single_instance("Local\\Pomogularity.Tray") {
-        return;
+        // Already running: a second launch (Start menu, double click) opens settings.
+        return open_settings();
     }
     // SAFETY: Win32 setup and message loop on the main thread.
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        let class = wide("PomogularityTray");
+        let class = wide(win::TRAY_CLASS);
         let inst = GetModuleHandleW(std::ptr::null());
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wndproc),
@@ -439,7 +440,7 @@ fn make_icon() -> HICON {
             return null_mut();
         }
         let px = std::slice::from_raw_parts_mut(bits.cast::<u32>(), (S * S) as usize);
-        px.copy_from_slice(&win::icon_argb());
+        px.copy_from_slice(&win::icon_argb(win::ICON_SIZE));
         let zeros = [0u8; (S * S / 8) as usize];
         let mask = CreateBitmap(S, S, 1, 1, zeros.as_ptr().cast());
         let info = ICONINFO {
