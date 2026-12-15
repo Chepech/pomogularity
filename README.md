@@ -31,17 +31,20 @@ Pomogularity is **not code-signed**: signing certificates cost money, and this i
    ```
 
    The two hashes must be the same. If they are not, delete the file and do not run it.
-3. **Move it** to a folder of your choice, for example `C:\Program Files\Pomogularity\`, and rename it to `pomogularity.exe` if you like.
-4. **Unblock it.** Right-click the file, choose **Properties**, tick **Unblock** at the bottom of the General tab, and click **OK**. This removes the "downloaded from the internet" mark.
-5. **Run it.** If SmartScreen still shows "Windows protected your PC", click **More info**, then **Run anyway**. Windows remembers this choice.
-6. **Find it in the tray.** A small black hole icon appears near the clock (click `^` if it is hidden). Right-click it and choose **Preview black hole (20 s)** to see the effect.
-7. **Start it with Windows** (optional). Press `Win + R`, type `shell:startup`, and put a shortcut to `pomogularity.exe` in the folder that opens.
+3. **Unblock it.** Right-click the file, choose **Properties**, tick **Unblock** at the bottom of the General tab, and click **OK**. This removes the "downloaded from the internet" mark.
+4. **Run it.** If SmartScreen still shows "Windows protected your PC", click **More info**, then **Run anyway**. Windows remembers this choice.
+5. **Find it in the tray.** A small black hole icon appears near the clock (click `^` if it is hidden). Right-click it and choose **Preview black hole (20 s)** to see the effect.
+6. **Install it** (optional, recommended). Left-click the tray icon and click **Install for this user** in the **Windows** section. Pomogularity copies itself to `%LOCALAPPDATA%\Programs\Pomogularity\`, adds itself to the Start menu and to **Settings → Apps → Installed apps**, and starts with Windows. No admin rights are needed, and you can delete the downloaded file afterwards. Turn **Start with Windows** off in the same section, or in **Settings → Apps → Startup**.
+
+You can also skip the install and run the exe from any folder. It works the same, but it is not in the Start menu and does not start with Windows.
 
 If **Smart App Control** is on (Windows 11), it blocks unknown unsigned apps, a copy you build yourself included, and has no "Run anyway" button. To run Pomogularity you have to turn Smart App Control off in **Windows Security → App & browser control**. On some Windows 11 versions it cannot be turned back on without resetting Windows, so check before you turn it off.
 
 You do not trust a binary from the internet? Good instinct. See [Security and trust](#security-and-trust): you can prove where the file came from, and check what it does.
 
-To uninstall: choose **Quit** in the tray menu, delete the executable and its startup shortcut, and delete `%APPDATA%\Pomogularity\`.
+To update: download the new version and run it. The settings window opens (the old version is still running), and **Install for this user** replaces the installed copy.
+
+To uninstall: open **Settings → Apps → Installed apps**, find Pomogularity and choose **Uninstall**. It asks whether to keep your settings and override counter. Not installed? Choose **Quit** in the tray menu, then delete the exe and `%APPDATA%\Pomogularity\`.
 
 ## Security and trust
 
@@ -63,15 +66,16 @@ A file that was changed after the build, or built anywhere else, fails this chec
 |---|---|
 | Network | **None.** No network code, no update check, no telemetry. It never opens a connection |
 | Admin rights | Not needed, not asked for |
-| Files | Writes only `%APPDATA%\Pomogularity\config.json` and `state.json` |
+| Files | Writes only `%APPDATA%\Pomogularity\config.json` and `state.json`. When you click Install, also its own copy and icon in `%LOCALAPPDATA%\Programs\Pomogularity\` and a Start menu shortcut |
+| Registry | Nothing, until you click Install. Then only its Installed apps entry and its Start with Windows value, both under `HKEY_CURRENT_USER`. Uninstall removes them |
 | Screen | Reads only the pixels under the black hole, to draw the lens. They stay in one memory buffer that each frame overwrites, and are never saved or sent |
-| Startup | Starts with Windows only if you add the shortcut yourself |
+| Startup | Starts with Windows only after you click Install, and you can turn it off |
 | CPU | 0% between breaks. A hidden miner could not hide behind that: Task Manager shows it |
 
 Check it yourself:
 
 - **Firewall**: block `pomogularity.exe` in Windows Defender Firewall. Nothing changes, because it never uses the network.
-- **Process Monitor** (Sysinternals): filter on `pomogularity.exe`. File writes go only to `%APPDATA%\Pomogularity`, and there are no network events.
+- **Process Monitor** (Sysinternals): filter on `pomogularity.exe`. File writes go only to `%APPDATA%\Pomogularity` (plus the install folder and shortcut, once you click Install), and there are no network events.
 - **Task Manager**: CPU stays at 0% outside the 5 minutes before a break and the break itself.
 
 ### How CI keeps it that way
@@ -84,7 +88,7 @@ Every push and pull request runs these checks, in public, with the logs on the A
 
 ### Small enough to read
 
-About 1,800 lines of Rust in 8 files, with four direct dependencies: `serde`, `serde_json`, `eframe`/`egui` (the settings window) and `windows-sys` (Windows API bindings). You can read all of it in an afternoon. [Architecture](#architecture) is the map.
+About 2,300 lines of Rust in 9 files, with four direct dependencies: `serde`, `serde_json`, `eframe`/`egui` (the settings window) and `windows-sys` (Windows API bindings). You can read all of it in an afternoon. [Architecture](#architecture) is the map.
 
 Found a problem? Open an issue, or for a security problem, use **Security → Report a vulnerability** on this repository so it stays private until it is fixed.
 
@@ -155,7 +159,7 @@ The red override counter, today's timeline (blue breaks, grey lunch, red overrid
 
 See [How to Install](#how-to-install) for the first run. After that:
 
-- Only one copy runs at a time. Running it again does nothing.
+- Only one copy runs at a time. Running it again, from the Start menu for example, opens the settings window.
 - `pomogularity.exe --preview` shows the effect right away, the same as the Preview menu item.
 
 ## Use
@@ -178,6 +182,7 @@ See [How to Install](#how-to-install) for the first run. After that:
 - **Break list**: change the start time and length of each break, remove breaks, or add one. Click a time and type `HH:MM`, or drag it left or right.
 - **Reset to recommended**: puts back the research-based breaks for today. Overridden breaks stay, in red, and their slot is not added again. Snoozed copies and your own changes are dropped.
 - **Office hours**: work days, work hours, lunch, the black hole size and the theme.
+- **Windows**: **Install for this user** (Start menu, Installed apps, start with Windows), and once installed, the **Start with Windows** switch.
 - **Why these breaks**: the research behind the defaults.
 
 Changes save at once. The tray app picks them up within 5 seconds. A break moved into lunch does not show a black hole.
@@ -226,8 +231,10 @@ pomogularity.exe (one binary, two roles)
 │  ├─ overlay   layered click-through window, excluded from capture, size easing and drift
 │  └─ lens      lookup table built once per size, applied to the captured screen
 ├─ settings process (--settings, only while the window is open)
-│  └─ settings  egui window: counter, timeline, break list, office hours
+│  └─ settings  egui window: counter, timeline, break list, office hours, install
+├─ uninstall (--uninstall, run by Settings → Apps)
 └─ shared
+   ├─ install   per-user install: copy, .lnk, .ico, HKCU Uninstall and Run entries
    ├─ model     schedule, phases, day roll, overrides (pure logic, unit tested)
    └─ store     JSON in %APPDATA%, atomic writes, change detection by file time
 ```
@@ -279,7 +286,7 @@ Measured on Windows 11 with the release build, on a 3440 px wide main screen:
 | Frame rate | about 21 fps while the hole changes size, about 16 fps at a steady size |
 | Settings window | separate process, only while it is open |
 
-Backed by 9 unit tests on the schedule, the overrides, the day roll, the config repair, the themes and the lens. CI runs `cargo fmt`, `cargo clippy -D warnings`, the tests and a release build on Windows for every push and pull request.
+Backed by 11 unit tests on the schedule, the overrides, the day roll, the config repair, the themes, the lens, and the shortcut and icon files. CI runs `cargo fmt`, `cargo clippy -D warnings`, the tests and a release build on Windows for every push and pull request.
 
 ### What Pomogularity is (and is not)
 
@@ -314,6 +321,7 @@ cargo clippy --release --all-targets -- -D warnings
 | `src/overlay.rs` | Layered window, capture, easing and drift |
 | `src/settings.rs` | The egui settings window |
 | `src/win.rs` | Small Win32 helpers: time, single instance, icon pixels |
+| `src/install.rs` | Per-user install and uninstall: copy, Start menu shortcut, Installed apps entry, start with Windows |
 
 ### CI and releases
 

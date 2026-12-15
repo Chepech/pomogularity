@@ -3,6 +3,7 @@
 //! tray process never loads a GPU or UI toolkit.
 
 use crate::{
+    install,
     model::{self, Break, Config, State, Theme, hhmm},
     store::{self, CONFIG, STATE, Watch},
     win,
@@ -44,6 +45,8 @@ struct Settings {
     drag: Option<(usize, f32)>,
     /// Theme whose visuals are set on the context, so they are set only on change.
     applied: Option<Theme>,
+    /// Result of the last Install click.
+    installed: Option<Result<(), String>>,
 }
 
 impl eframe::App for Settings {
@@ -65,6 +68,8 @@ impl eframe::App for Settings {
                 self.break_list(ui);
                 ui.separator();
                 self.office_hours(ui);
+                ui.separator();
+                self.windows(ui);
                 ui.separator();
                 research(ui);
             });
@@ -115,6 +120,37 @@ impl Settings {
                 ui.label("All time. Each override snoozes the break by 1 hour.");
             });
         });
+    }
+
+    /// Start menu, Installed apps and start with Windows.
+    fn windows(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Windows");
+        if install::is_installed_copy() {
+            let mut on = install::autostart();
+            if ui.checkbox(&mut on, "Start with Windows").changed() {
+                let _ = install::set_autostart(on);
+            }
+            ui.label(
+                "Installed for you. To remove it, use Windows Settings → Apps → Installed apps.",
+            );
+            return;
+        }
+        match &self.installed {
+            Some(Ok(())) => {
+                ui.label("Installed. Pomogularity now runs from the Start menu and starts with Windows. You can delete this copy.");
+            }
+            Some(Err(e)) => {
+                ui.colored_label(palette(self.cfg.theme).red, format!("Install failed: {e}"));
+            }
+            None => {}
+        }
+        ui.label(format!(
+            "Install copies Pomogularity to {}, adds it to the Start menu and Installed apps, and starts it with Windows. No admin rights needed. Run a newer version and click Install again to update.",
+            install::dir().display()
+        ));
+        if ui.button("Install for this user").clicked() {
+            self.installed = Some(install::install().map_err(|e| e.to_string()));
+        }
     }
 
     fn timeline(&mut self, ui: &mut egui::Ui) {
@@ -495,18 +531,11 @@ fn research(ui: &mut egui::Ui) {
 
 /// The tray icon pixels as straight RGBA for the window title bar.
 fn icon() -> egui::IconData {
-    let rgba = win::icon_argb()
+    let rgba = win::icon_argb(win::ICON_SIZE)
         .into_iter()
         .flat_map(|p| {
-            let [b, g, r, a] = p.to_le_bytes();
-            let straight = |c: u8| {
-                if a == 0 {
-                    0
-                } else {
-                    (u32::from(c) * 255 / u32::from(a)) as u8
-                }
-            };
-            [straight(r), straight(g), straight(b), a]
+            let [b, g, r, a] = install::straight(p);
+            [r, g, b, a]
         })
         .collect();
     let side = win::ICON_SIZE as u32;
